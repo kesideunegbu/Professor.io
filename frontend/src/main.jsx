@@ -8,6 +8,20 @@ const fullName=p=>p?`${p.first_name} ${p.last_name}`:'Unknown professor';
 const initials=p=>p?`${p.first_name?.[0]||''}${p.last_name?.[0]||''}`.toUpperCase():'P';
 const fmt=n=>n==null?'—':Number(n).toFixed(1);
 
+const tagGroups = [
+ ['Clarity','clear_explanations','confusing_lectures'],
+ ['Workload','heavy_workload','light_workload'],
+ ['Assignments','hands_on_projects','theory_heavy'],
+ ['Deadlines','flexible_deadlines','strict_deadlines'],
+ ['Challenge','challenging','easy_course'],
+ ['Extra credit','extra_credit','no_extra_credit'],
+ ['Approachability','approachable','hard_to_approach']
+];
+const tagLabel = tag => tag.replaceAll('_',' ').replace(/^./, c => c.toUpperCase());
+function FieldError({errors, field}) {
+ const messages = Object.entries(errors || {}).filter(([key])=>key===field || key.startsWith(field+'.')).map(([,value])=>value);
+ return messages.length ? <small className="field-error" role="alert">{messages.join('; ')}</small> : null;
+}
 function App(){
  const [page,setPage]=useState('discover'),
     [query,setQuery]=useState(''),
@@ -39,13 +53,25 @@ function App(){
     [reviewDifficulty,setReviewDifficulty]=useState(3),
     [reviewCourse,setReviewCourse]=useState(''),
     [takeAgain,setTakeAgain]=useState(''),
-    [editingReview,setEditingReview]=useState(null);
+    [editingReview,setEditingReview]=useState(null),
+    [reviewTags,setReviewTags]=useState([]),
+    [formErrors,setFormErrors]=useState({});
 
  const [options,setOptions]=useState([]),
     [preferences,setPreferences]=useState([]),
     [savedPrefs,setSavedPrefs]=useState(false);
 
  const showError=e=>setMessage(e.message||String(e));
+ const formError=(scope,e)=>{
+    const fields={...e.fields};
+    if(fields.username){fields.email=fields.username;delete fields.username;}
+    setFormErrors(old=>({...old,[scope]:Object.keys(fields).length?fields:{_form:e.message||String(e)}}));
+ };
+ const clearErrors=scope=>setFormErrors(old=>({...old,[scope]:{}}));
+ const errorFor=(scope,field)=><FieldError errors={formErrors[scope]} field={field}/>;
+ const toggleTag=(tag,group)=>setReviewTags(old=>old.includes(tag)?old.filter(t=>t!==tag):[...old.filter(t=>!group.includes(t)),tag]);
+ function resetReview(){setEditingReview(null);setReviewText('');setReviewCourse('');setTakeAgain('');setReviewTags([]);setReviewRating(5);setReviewDifficulty(3);clearErrors('review');}
+
 
 
  async function loadProfessors(q='',course=''){setLoading(true);setMessage('');
@@ -61,7 +87,7 @@ function App(){
  useEffect(()=>{loadProfessors();
     if(getToken())api('/me').then(setUser).catch(()=>setToken(null));api('/preferences/options').then(setOptions).catch(()=>{});},[]);
  
- async function openProfessor(p){setPage('profile');
+ async function openProfessor(p){resetReview();setPage('profile');
     setSelected(p);
     setSummary(null);
     setReviews([]);
@@ -77,6 +103,7 @@ function App(){
 
  async function submitAuth(e){e.preventDefault();
     setMessage('');
+    clearErrors('auth');
     try{if(authMode==='register')await api('/auth/register',{method:'POST',body:{email,password,display_name:name}});
     const result=await api('/auth/login',{method:'POST',body:{username:email,password},form:true});
     setToken(result.access_token);
@@ -85,7 +112,7 @@ function App(){
     setPassword('');
     if(me.is_verified)setAuthOpen(false);
     else setAuthMode('verify');}
-    catch(e){showError(e);}}
+    catch(e){formError('auth',e);}}
 
  function openVerify(){setCode('');
     setAuthMode('verify');
@@ -93,12 +120,13 @@ function App(){
 
  async function submitVerify(e){e.preventDefault();
     setMessage('');
+    clearErrors('verify');
     try{setUser(await api('/auth/verify-email',{method:'POST',body:{code}}));
     setCode('');
     setAuthOpen(false);
     setAuthMode('login');
     setMessage('Email verified. You can now write reviews.');}
-    catch(e){showError(e);}}
+    catch(e){formError('verify',e);}}
 
  async function resendCode()
     {try{const result=await api('/auth/resend-verification',{method:'POST'});
@@ -107,20 +135,18 @@ function App(){
 
  async function submitReview(e){e.preventDefault();
     setMessage('');
-    try{const body={quality:Number(reviewRating),difficulty:Number(reviewDifficulty),text:reviewText,...(!editingReview?{course_code:reviewCourse}:{})};
+    clearErrors('review');
+    try{const body={quality:Number(reviewRating),difficulty:Number(reviewDifficulty),text:reviewText,tags:reviewTags,...(!editingReview?{course_code:reviewCourse}:{})};
     if(takeAgain!=='')body.would_take_again=takeAgain==='yes';
     await api(editingReview?`/reviews/${editingReview}`:`/professors/${selected.id}/reviews`,{method:editingReview?'PATCH':'POST',body});
-    setEditingReview(null);
-    setReviewText('');
-    setReviewCourse('');
-    setTakeAgain('');
+    resetReview();
     setReviews(await api(`/professors/${selected.id}/reviews`));
     const detail=await api(`/professors/${selected.id}`);
     setSelected(detail);
     setStats(old=>({...old,[selected.id]:detail.stats}));
     setSummary(null);
     setMessage('Review saved.');}
-    catch(e){showError(e);}}
+    catch(e){formError('review',e);}}
 
  async function deleteReview(id){if(!window.confirm('Delete your review?'))return;
     try{await api(`/reviews/${id}`,{method:'DELETE'});
@@ -130,7 +156,7 @@ function App(){
     setSummary(null);setMessage('Review deleted.');}
     catch(e){showError(e);}}
 
- function editReview(r){setEditingReview(r.id);
+ function editReview(r){clearErrors('review');setReviewTags(r.tags||[]);setEditingReview(r.id);
     setReviewText(r.text);
     setReviewRating(r.quality);
     setReviewDifficulty(r.difficulty);
@@ -161,18 +187,23 @@ function App(){
 
  function updatePref(dim,direction)
     {setSavedPrefs(false);
-    setPreferences(old=>direction==='none'?old.filter(p=>p.dimension!==dim):[...old.filter(p=>p.dimension!==dim),{dimension:dim,direction,importance:2}]);}
+    setPreferences(old=>direction==='none'?old
+        .filter(p=>p.dimension!==dim):[...old
+            .filter(p=>p.dimension!==dim),{dimension:dim,direction,importance:2}]);}
 
  async function savePreferences()
-    {try{await api('/me/preferences',{method:'PUT',body:{preferences}});
+    {clearErrors('prefs');
+    try{await api('/me/preferences',{method:'PUT',body:{preferences}});
     setSavedPrefs(true);
     setMessage('Preferences saved.');
     await getRecommendations();}
-    catch(e){showError(e);}}
+    catch(e){formError('prefs',e);}}
 
 
  const departments=['All departments',...new Set(professors.map(p=>p.department).filter(Boolean))];
- const visible=professors.filter(p=>department==='All departments'||p.department===department).sort((a,b)=>sort==='rating'?(stats[b.id]?.avg_quality??-1)-(stats[a.id]?.avg_quality??-1):sort==='reviews'?(stats[b.id]?.review_count??0)-(stats[a.id]?.review_count??0):(stats[b.id]?.avg_difficulty??-1)-(stats[a.id]?.avg_difficulty??-1));
+ const visible=professors
+ .filter(p=>department==='All departments'||p.department===department)
+ .sort((a,b)=>sort==='rating'?(stats[b.id]?.avg_quality??-1)-(stats[a.id]?.avg_quality??-1):sort==='reviews'?(stats[b.id]?.review_count??0)-(stats[a.id]?.review_count??0):(stats[b.id]?.avg_difficulty??-1)-(stats[a.id]?.avg_difficulty??-1));
  const toggleCompare=id=>setCompareIds(old=>old.includes(id)?old.filter(x=>x!==id):old.length<2?[...old,id]:[old[1],id]);
  const chosen=professors.filter(p=>compareIds.includes(p.id));
 
@@ -356,7 +387,7 @@ return <>
             </div>
             <p>{r.text}</p>
             {r.tags.length>0&&
-            <p>Tags: {r.tags.join(', ')}</p>}
+            <p>Tags: {r.tags.map(tagLabel).join(', ')}</p>}
             {r.is_mine&&
             <div className="card-actions">
                 <button className="outline" onClick={()=>editReview(r)}>Edit</button>
@@ -376,30 +407,39 @@ return <>
         <form className="review-form" onSubmit={submitReview}>
             <label>Course code
                 <input required minLength={2} maxLength={20} disabled={!!editingReview} placeholder="e.g. CS101" value={reviewCourse} onChange={e=>setReviewCourse(e.target.value)}/>
-            </label>
+            {errorFor('review','course_code')}</label>
             <label>Quality
                 <select value={reviewRating} onChange={e=>setReviewRating(e.target.value)}>{[5,4,3,2,1].map(n=>
                     <option key={n} value={n}>{n} / 5</option>)}
                 </select>
-            </label>
+            {errorFor('review','quality')}</label>
             <label>Difficulty
                 <select value={reviewDifficulty} onChange={e=>setReviewDifficulty(e.target.value)}>{[1,2,3,4,5].map(n=>
                     <option key={n} value={n}>{n} / 5</option>)}
                 </select>
-            </label>
+            {errorFor('review','difficulty')}</label>
             <label>Would take again?
                 <select value={takeAgain} onChange={e=>setTakeAgain(e.target.value)}>
                     <option value="">Prefer not to say</option>
                     <option value="yes">Yes</option>
                     <option value="no">No</option>
                 </select>
-            </label>
+            {errorFor('review','would_take_again')}</label>
             <label className="full">Your review (20–3000 characters)
                 <textarea required minLength={20} maxLength={3000} rows="4" value={reviewText} onChange={e=>setReviewText(e.target.value)} placeholder="What should other students know?"/>
-            </label>
+            {errorFor('review','text')}</label>
+            <fieldset className="tag-picker full">
+                <legend>Teaching characteristics (optional)</legend>
+                <p>Select one tag per characteristic. Select it again to remove it.</p>
+                {tagGroups.map(([label,...group])=><div className="tag-group" key={label}>
+                    <strong>{label}</strong><div className="tag-options">{group.map(tag=><button key={tag} type="button" className={'review-tag '+(reviewTags.includes(tag)?'selected':'')} aria-pressed={reviewTags.includes(tag)} onClick={()=>toggleTag(tag,group)}>{tagLabel(tag)}</button>)}</div>
+                </div>)}
+                <small>{reviewTags.length} selected</small>{errorFor('review','tags')}
+            </fieldset>
+            <div className="full">{errorFor('review','_form')}</div>
             <button className="primary">{editingReview?'Save changes':'Submit review'}</button>
             {editingReview&&
-            <button type="button" className="outline" onClick={()=>{setEditingReview(null);setReviewText('');setReviewCourse('');}}>Cancel edit</button>}
+            <button type="button" className="outline" onClick={()=>{resetReview();}}>Cancel edit</button>}
         </form>}
     </section>
 </main>}
@@ -427,7 +467,7 @@ return <>
                 <p>Difficulty: {fmt(comparison[side].stats.avg_difficulty)} / 5</p>
                 <p>Reviews: {comparison[side].stats.review_count}</p>
                 {comparison[side].compatibility&&
-                <p>Compatibility: {comparison[side].compatibility.score??'—'} / 100 ({comparison[side].compatibility.confidence} confidence)</p>}
+                <div><p>Compatibility: {comparison[side].compatibility.score??'—'} / 100 ({comparison[side].compatibility.confidence} confidence)</p><small className="compatibility-disclaimer">{comparison[side].compatibility.disclaimer}</small></div>}
             </div>)}
         </div>
         <h3>Teaching trait differences</h3>
@@ -477,7 +517,7 @@ return <>
                     <option value={3}>Very important</option>
                 </select>}
             </div>;})}
-            <button className="primary" onClick={savePreferences}>Save preferences and find matches</button>
+            {errorFor('prefs','preferences')}{errorFor('prefs','_form')}<button className="primary" onClick={savePreferences}>Save preferences and find matches</button>
     </section>
     {savedPrefs&&<button className="outline" onClick={getRecommendations}>Refresh recommendations</button>}
     <div className="cards spaced">{recommendations.map(r=>
@@ -514,8 +554,8 @@ return <>
         <h2>Verify your email</h2>
         <p>We sent a 6-digit code to {user?.email}. It expires in 15 minutes.</p>
         <form onSubmit={submitVerify}>
-            <label>Verification code<input required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} placeholder="123456"/></label>
-            <button className="primary wide">Verify email</button>
+            <label>Verification code<input required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} placeholder="123456"/>{errorFor('verify','code')}</label>
+            {errorFor('verify','_form')}<button className="primary wide">Verify email</button>
         </form>
         <p className="switch">Didn't get it?
             <button onClick={resendCode}>Send a new code</button>
@@ -523,13 +563,13 @@ return <>
         <h2>{authMode==='login'?'Welcome back':'Join Professor.io'}</h2>
         <p>{authMode==='login'?'Log in to leave reviews and get personalized matches.':'Create an account to find your best-fit professors.'}</p>
         <form onSubmit={submitAuth}>{authMode==='register'&&
-            <label>Name<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></label>}
-            <label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@university.edu"/></label>
-            <label>Password<input type="password" minLength={authMode==='register'?8:undefined} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>
-            <button className="primary wide">{authMode==='login'?'Log in':'Create account'}</button>
+            <label>Name<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/>{errorFor('auth','display_name')}</label>}
+            <label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@university.edu"/>{errorFor('auth','email')}</label>
+            <label>Password<input type="password" minLength={authMode==='register'?8:undefined} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/>{errorFor('auth','password')}</label>
+            {errorFor('auth','_form')}<button className="primary wide">{authMode==='login'?'Log in':'Create account'}</button>
         </form>
         <p className="switch">{authMode==='login'?"Don't have an account? ":'Already have an account? '}
-            <button onClick={()=>setAuthMode(authMode==='login'?'register':'login')}>{authMode==='login'?'Sign up':'Log in'}</button>
+            <button onClick={()=>{clearErrors('auth');setAuthMode(authMode==='login'?'register':'login');}}>{authMode==='login'?'Sign up':'Log in'}</button>
         </p></>}
     </div>
 </div>}
