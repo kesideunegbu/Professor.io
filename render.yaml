@@ -20,8 +20,9 @@ services:
       # ["https://professor-io.vercel.app"]  (no trailing slash)
       - key: CORS_ORIGINS
         sync: false
+      # Only school emails (any address ending in .edu, e.g. @students.towson.edu).
       - key: ALLOWED_EMAIL_DOMAINS
-        sync: false
+        value: '["edu"]'
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
