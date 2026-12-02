@@ -1,0 +1,38 @@
+# Render "Blueprint" for the backend. In Render: New > Blueprint > pick this repo.
+# Render builds the Dockerfile and redeploys on every push to main.
+# Values marked `sync: false` are asked for once in the Render dashboard (never commit them).
+# See "Deploying" in README.md for what to put in each one.
+services:
+  - type: web
+    name: professor-io-api
+    runtime: docker
+    plan: free
+    branch: main
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # Render generates a long random value once and keeps it.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      # JSON list of the website addresses allowed to call the API, e.g.
+      # ["https://professor-io.vercel.app"]  (no trailing slash)
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ALLOWED_EMAIL_DOMAINS
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # Leave unset for now: the image defaults to a SQLite file, which the free plan
+      # wipes on every deploy/restart. Set this once the team database is ready.
+      # - key: DATABASE_URL
+      #   sync: false
