@@ -3,8 +3,10 @@ import tempfile
 from pathlib import Path
 
 # Configure before the app (and its engine) is imported.
+# Tests use a temporary SQLite file, or the database in TEST_DATABASE_URL if set
+# (CI uses this to also run them on PostgreSQL). That database is wiped by every test.
 _DB_PATH = Path(tempfile.mkdtemp()) / "test.db"
-os.environ["DATABASE_URL"] = f"sqlite:///{_DB_PATH.as_posix()}"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_DB_PATH.as_posix()}"
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["JWT_SECRET"] = "test-secret-at-least-32-bytes-long!!"
 
