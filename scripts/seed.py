@@ -1,9 +1,13 @@
 """Load sample professors and reviews for local development.
 
-    python -m scripts.seed
+    python -m scripts.seed           # add sample data to an empty database
+    python -m scripts.seed --reset   # delete ALL data, recreate the tables, then add sample data
 
+--reset also brings tables up to date with app/models.py (there are no migrations yet).
 If GEMINI_API_KEY is set, each review's text is also analyzed with Gemini.
 """
+
+import sys
 
 from app import models  # noqa: F401
 from app.database import Base, SessionLocal, engine
@@ -33,6 +37,14 @@ PROFESSORS = [
 
 
 def main() -> None:
+    if "--reset" in sys.argv:
+        target = engine.url.render_as_string(hide_password=True)
+        answer = input(f"This deletes ALL data in {target}. Type 'reset' to continue: ")
+        if answer.strip() != "reset":
+            print("Cancelled.")
+            return
+        Base.metadata.drop_all(engine)
+        print("Deleted all tables.")
     Base.metadata.create_all(engine)
     ai = get_ai()
     with SessionLocal() as db:

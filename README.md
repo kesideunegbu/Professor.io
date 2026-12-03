@@ -134,9 +134,28 @@ On the http://localhost:8000 page:
   | `professors` | Professor info |
   | `reviews` | Ratings and review text |
   | `ai_cache` | Saved Gemini results, so the app doesn't pay for the same summary twice |
+  | `email_verifications` | Email verification codes and who's verified |
 
-- The app uses a local SQLite file by default. To use your database instead, set `DATABASE_URL` in `.env`, e.g. `postgresql://user:password@host/dbname`.
-- Tables are created automatically when the server starts. If your schema differs, let's agree on one version so we don't end up with two `users` tables.
+- The app uses a local SQLite file by default. Tables are created automatically when the server starts.
+
+### Using PostgreSQL
+
+1. **Point the app at the database** in `.env`. Note the `+psycopg` part, which tells the app which driver to use:
+   ```
+   DATABASE_URL=postgresql+psycopg://user:password@host:5432/dbname
+   ```
+   Hosted databases usually also need `?sslmode=require` at the end.
+2. **Create the tables and load sample data:**
+   ```bash
+   python -m scripts.seed --reset
+   ```
+   `--reset` **deletes all data** in that database, then recreates the tables. It asks you to type `reset` to confirm.
+3. **Start the server** as usual.
+
+- **Already created tables before this change?** Run `--reset` once. Older tables store dates without a time zone, which makes verification codes look expired on a computer that isn't set to UTC.
+- **No migrations yet.** When `app/models.py` changes, run `--reset` again, which wipes the data. That's fine for demos; real data will need migrations (Alembic).
+- **With Docker,** set `DOCKER_DATABASE_URL` in `.env` instead. Inside Docker, `localhost` means the container itself, so use a hosted database's address.
+- **Tests on PostgreSQL:** set `TEST_DATABASE_URL` to an empty, throwaway database and run `pytest`. The tests wipe it. The automatic checks on GitHub already run every test on PostgreSQL too.
 
 ---
 
