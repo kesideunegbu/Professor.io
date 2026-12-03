@@ -11,3 +11,4 @@ google-genai==2.34.0
 # dev / test
 pytest==9.2.0
 httpx==0.28.1
+psycopg[binary]==3.3.9
