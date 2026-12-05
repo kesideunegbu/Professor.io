@@ -14,8 +14,10 @@ services:
       - path: .env
         required: false
     environment:
-      # Always use the database on the volume below, even if .env sets a local path.
-      DATABASE_URL: sqlite:////app/data/professor_io.db
+      # Uses the SQLite file on the volume below, unless DOCKER_DATABASE_URL is set in
+      # .env (e.g. a hosted PostgreSQL). DATABASE_URL from .env is ignored here, because
+      # a local path or "localhost" in it would point inside the container.
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-sqlite:////app/data/professor_io.db}
     volumes:
       - backend-data:/app/data
 

@@ -1,8 +1,18 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "dev-only-insecure-secret-change-me-in-env"
+
+
+def normalize_database_url(url: str) -> str:
+    """Accept PostgreSQL addresses as hosts hand them out (postgres://... or
+    postgresql://...) and point them at the installed psycopg driver."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
 
 
 class Settings(BaseSettings):
@@ -29,6 +39,11 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_from: str = "Professor.io <no-reply@professor.io>"
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_database_url(cls, url: str) -> str:
+        return normalize_database_url(url)
 
 
 @lru_cache
