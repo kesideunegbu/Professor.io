@@ -140,9 +140,9 @@ On the http://localhost:8000 page:
 
 ### Using PostgreSQL
 
-1. **Point the app at the database** in `.env`. Note the `+psycopg` part, which tells the app which driver to use:
+1. **Point the app at the database** in `.env`. Paste the address as your database host gives it (`postgres://...` and `postgresql://...` both work):
    ```
-   DATABASE_URL=postgresql+psycopg://user:password@host:5432/dbname
+   DATABASE_URL=postgresql://user:password@host:5432/dbname
    ```
    Hosted databases usually also need `?sslmode=require` at the end.
 2. **Create the tables and load sample data:**
@@ -243,7 +243,7 @@ In Render, set `CORS_ORIGINS` to `["https://professor-io.vercel.app"]`, using yo
 | `CORS_ORIGINS` | Render | `["https://<your-site>.vercel.app"]`. Add a custom domain here too if you add one. Vercel *preview* links won't be allowed. |
 | `ALLOWED_EMAIL_DOMAINS` | Render | `["edu"]`: only school emails (any address ending in `.edu`). Already set in `render.yaml`. |
 | `SMTP_*` | Render | See below. |
-| `DATABASE_URL` | Render | Leave unset until the team database is ready. |
+| `DATABASE_URL` | Render | The hosted PostgreSQL address. See step 4. |
 
 ### Email in production
 
@@ -253,9 +253,17 @@ In Render, set `CORS_ORIGINS` to `["https://professor-io.vercel.app"]`, using yo
 - **Use a paid Render plan,** which allows port 587, so Gmail works.
 - **Leave `SMTP_HOST` empty** for a demo. Codes then appear in Render's **Logs** tab instead of being emailed.
 
-### 4. Database (later)
+### 4. Database
 
-Once the team database is ready, set `DATABASE_URL` in Render (e.g. `postgresql+psycopg://user:password@host/dbname`) and add its driver to `requirements.txt` (for Postgres: `psycopg[binary]`). Tables are created on startup. Then load data with `python -m scripts.seed` from Render's **Shell** tab, if your plan has one, or by running the script locally with the same `DATABASE_URL`.
+Without this step, accounts and reviews on the live site are lost whenever Render restarts.
+
+1. **Create a hosted PostgreSQL database,** e.g. on [Neon](https://neon.tech), or Render's own PostgreSQL. A database on your laptop won't work, because Render can't reach it.
+2. **Copy its connection address into `DATABASE_URL` in Render,** exactly as the host gives it. Addresses starting with `postgres://` or `postgresql://` both work. Keep `?sslmode=require` at the end if the host includes it. Render restarts the API.
+3. **Load the sample data,** from your own computer, using the same address:
+   ```bash
+   DATABASE_URL="<the address>" python -m scripts.seed
+   ```
+   In Windows PowerShell: `$env:DATABASE_URL="<the address>"; python -m scripts.seed`. Tables are created automatically. On a database that already has tables from before December 2026, use `--reset` instead (it deletes all data; see [Using PostgreSQL](#using-postgresql)).
 
 ---
 
