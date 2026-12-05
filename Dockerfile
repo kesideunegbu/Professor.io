@@ -32,7 +32,10 @@ EXPOSE 8000
 # Lets Docker (and hosts) know if the app stops responding. Uses Python
 # because the slim image has no curl.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://localhost:' + os.environ.get('PORT', '8000') + '/health')"
 
 # No --reload here: that is only for development.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts like Render and Railway pick the port and pass it in $PORT; locally it is 8000.
+# --proxy-headers makes the app see visitors' real addresses behind the host's proxy
+# (the per-person AI limits depend on it).
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
