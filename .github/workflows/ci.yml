@@ -32,6 +32,37 @@ jobs:
       - name: Run tests
         run: pytest -v
 
+  backend-postgres:
+    name: Backend tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # A non-UTC session time zone, like a PostgreSQL installed on a laptop, so
+      # tests catch times being shifted on the way in or out of the database.
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/test?options=-c%20timezone%3DAmerica%2FNew_York
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest -v
+
   frontend:
     name: Frontend build (React/Vite)
     runs-on: ubuntu-latest

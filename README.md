@@ -134,9 +134,28 @@ On the http://localhost:8000 page:
   | `professors` | Professor info |
   | `reviews` | Ratings and review text |
   | `ai_cache` | Saved Gemini results, so the app doesn't pay for the same summary twice |
+  | `email_verifications` | Email verification codes and who's verified |
 
-- The app uses a local SQLite file by default. To use your database instead, set `DATABASE_URL` in `.env`, e.g. `postgresql://user:password@host/dbname`.
-- Tables are created automatically when the server starts. If your schema differs, let's agree on one version so we don't end up with two `users` tables.
+- The app uses a local SQLite file by default. Tables are created automatically when the server starts.
+
+### Using PostgreSQL
+
+1. **Point the app at the database** in `.env`. Paste the address as your database host gives it (`postgres://...` and `postgresql://...` both work):
+   ```
+   DATABASE_URL=postgresql://user:password@host:5432/dbname
+   ```
+   Hosted databases usually also need `?sslmode=require` at the end.
+2. **Create the tables and load sample data:**
+   ```bash
+   python -m scripts.seed --reset
+   ```
+   `--reset` **deletes all data** in that database, then recreates the tables. It asks you to type `reset` to confirm.
+3. **Start the server** as usual.
+
+- **Already created tables before this change?** Run `--reset` once. Older tables store dates without a time zone, which makes verification codes look expired on a computer that isn't set to UTC.
+- **No migrations yet.** When `app/models.py` changes, run `--reset` again, which wipes the data. That's fine for demos; real data will need migrations (Alembic).
+- **With Docker,** set `DOCKER_DATABASE_URL` in `.env` instead. Inside Docker, `localhost` means the container itself, so use a hosted database's address.
+- **Tests on PostgreSQL:** set `TEST_DATABASE_URL` to an empty, throwaway database and run `pytest`. The tests wipe it. The automatic checks on GitHub already run every test on PostgreSQL too.
 
 ---
 
@@ -224,7 +243,7 @@ In Render, set `CORS_ORIGINS` to `["https://professor-io.vercel.app"]`, using yo
 | `CORS_ORIGINS` | Render | `["https://<your-site>.vercel.app"]`. Add a custom domain here too if you add one. Vercel *preview* links won't be allowed. |
 | `ALLOWED_EMAIL_DOMAINS` | Render | `["edu"]`: only school emails (any address ending in `.edu`). Already set in `render.yaml`. |
 | `SMTP_*` | Render | See below. |
-| `DATABASE_URL` | Render | Leave unset until the team database is ready. |
+| `DATABASE_URL` | Render | The hosted PostgreSQL address. See step 4. |
 
 ### Email in production
 
@@ -234,9 +253,17 @@ In Render, set `CORS_ORIGINS` to `["https://professor-io.vercel.app"]`, using yo
 - **Use a paid Render plan,** which allows port 587, so Gmail works.
 - **Leave `SMTP_HOST` empty** for a demo. Codes then appear in Render's **Logs** tab instead of being emailed.
 
-### 4. Database (later)
+### 4. Database
 
-Once the team database is ready, set `DATABASE_URL` in Render (e.g. `postgresql+psycopg://user:password@host/dbname`) and add its driver to `requirements.txt` (for Postgres: `psycopg[binary]`). Tables are created on startup. Then load data with `python -m scripts.seed` from Render's **Shell** tab, if your plan has one, or by running the script locally with the same `DATABASE_URL`.
+Without this step, accounts and reviews on the live site are lost whenever Render restarts.
+
+1. **Create a hosted PostgreSQL database,** e.g. on [Neon](https://neon.tech), or Render's own PostgreSQL. A database on your laptop won't work, because Render can't reach it.
+2. **Copy its connection address into `DATABASE_URL` in Render,** exactly as the host gives it. Addresses starting with `postgres://` or `postgresql://` both work. Keep `?sslmode=require` at the end if the host includes it. Render restarts the API.
+3. **Load the sample data,** from your own computer, using the same address:
+   ```bash
+   DATABASE_URL="<the address>" python -m scripts.seed
+   ```
+   In Windows PowerShell: `$env:DATABASE_URL="<the address>"; python -m scripts.seed`. Tables are created automatically. On a database that already has tables from before December 2026, use `--reset` instead (it deletes all data; see [Using PostgreSQL](#using-postgresql)).
 
 ---
 
